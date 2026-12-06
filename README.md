@@ -142,7 +142,7 @@ Your shortcuts are kept.
 - The whole app is one Python file: [`app/shortcuts.py`](app/shortcuts.py). It uses Python's built-in window toolkit, plus `pystray` for the tray icon.
 - **Run from source** (needs Python 3.11 or newer): `pip install -r requirements.txt`, then `pythonw app/shortcuts.py`.
 - **Build the .exe yourself:** `pip install pyinstaller -r requirements.txt`, then run the `pyinstaller` command in [`.github/workflows/build.yml`](.github/workflows/build.yml).
-- **Make a new release:** push a tag like `v1.0.1`. GitHub builds the .exe on a Windows machine and attaches it to the release automatically.
+- **Make a new release:** change `VERSION` near the top of `app/shortcuts.py` (for example to `1.0.1`) and push to `main`. GitHub builds the .exe on a Windows machine and publishes it as a new release automatically.
 - Screenshots in this README are approximate; the real windows use Windows' own look.
 
 MIT licensed. Free to use, share and change.
