@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 
 APP_NAME = "Alt Space Shortcuts"
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 IS_WINDOWS = sys.platform == "win32"
 MAX_RESULTS = 7
 
@@ -151,8 +151,7 @@ def office_app(link: str) -> str | None:
     for mark, app in SHARE_MARKS.items():      # sharing links: /:x:/... = Excel
         if f"/{mark}/" in path:
             return app
-    if _is_cloud_host(parts.netloc) and ("doc.aspx" in path or "doc2.aspx" in path
-                                         or "/_layouts/" in path):
+    if "doc.aspx" in path or "doc2.aspx" in path or "/_layouts/" in path or "wopiframe" in path:
         return "ms-excel"       # an Office file whose type the link doesn't say: most are Excel
     return None
 
@@ -166,13 +165,22 @@ def _is_cloud_host(host: str) -> bool:
 
 def is_cloud_office(link: str) -> bool:
     """A SharePoint or OneDrive Excel/Word/PowerPoint file."""
-    return bool(office_app(link)) and _is_cloud_host(urlsplit(link).netloc)
+    # Companies often use their own web address for SharePoint, so the link's
+    # shape counts as much as its address.
+    if not office_app(link):
+        return False
+    path = urlsplit(link).path.lower()
+    return (_is_cloud_host(urlsplit(link).netloc) or "/_layouts/" in path
+            or any(f"/{m}/" in path for m in SHARE_MARKS))
 
 
-def desktop_link(link: str) -> str:
+def desktop_link(link: str, force: bool = False) -> str:
     """The same file as a link that opens it in desktop Excel/Word/PowerPoint
-    (straight from SharePoint/OneDrive; nothing has to be on the computer)."""
+    (straight from SharePoint/OneDrive; nothing has to be on the computer).
+    force: convert any web link, even one whose shape we don't recognise."""
     app = office_app(link)
+    if not app and force and link.lower().startswith(("http://", "https://")):
+        return f"ms-excel:ofe|u|{link}"
     if not app:
         return link
     parts = urlsplit(link)
@@ -351,7 +359,8 @@ def open_links(links: list[str], desktop_app: bool = False) -> None:
             raise FileNotFoundError(f"Can't find:\n{expand(link)}\n\n"
                                     "It may have been moved or renamed.")
     if desktop_app:
-        links = [desktop_link(l) for l in links]
+        # One link and the box ticked: trust the person, whatever the link looks like.
+        links = [desktop_link(l, force=len(links) == 1) for l in links]
     open_link(links[0])
     if len(links) > 1:
         def rest() -> None:

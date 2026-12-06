@@ -150,3 +150,13 @@ def test_generous_sharepoint_detection():
     ]:
         assert sc.is_cloud_office(link), link
         assert sc.desktop_link(link).startswith("ms-excel:ofe|u|https://")
+
+
+def test_custom_domains_and_forced_links():
+    custom = "https://eu001-sp.example.com/:x:/r/sites/Team/_layouts/15/Doc.aspx?sourcedoc=%7BAB%7D"
+    assert sc.is_cloud_office(custom)
+    assert sc.desktop_link(custom).startswith("ms-excel:ofe|u|")
+    odd = "https://links.example.com/aB3xYz9QwE"
+    assert sc.desktop_link(odd) == odd
+    assert sc.desktop_link(odd, force=True) == "ms-excel:ofe|u|" + odd
+    assert not sc.is_cloud_office("https://www.youtube.com/watch?v=x")
