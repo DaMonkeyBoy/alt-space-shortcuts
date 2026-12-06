@@ -26,7 +26,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 APP_NAME = "Alt Space Shortcuts"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 IS_WINDOWS = sys.platform == "win32"
 MAX_RESULTS = 7
 
@@ -37,12 +37,14 @@ COMMANDS = {
 }
 
 EXAMPLES = [
-    {"code": "g", "name": "Google", "link": "https://www.google.com"},
-    {"code": "yt", "name": "YouTube", "link": "https://www.youtube.com"},
-    {"code": "gm", "name": "Gmail", "link": "https://mail.google.com"},
-    {"code": "map", "name": "Google Maps", "link": "https://maps.google.com"},
-    {"code": "wx", "name": "Weather", "link": "https://weather.com"},
-    {"code": "dl", "name": "My Downloads folder", "link": "~/Downloads"},
+    {"code": "g", "name": "Google", "links": ["https://www.google.com"]},
+    {"code": "yt", "name": "YouTube", "links": ["https://www.youtube.com"]},
+    {"code": "gm", "name": "Gmail", "links": ["https://mail.google.com"]},
+    {"code": "map", "name": "Google Maps", "links": ["https://maps.google.com"]},
+    {"code": "wx", "name": "Weather", "links": ["https://weather.com"]},
+    {"code": "dl", "name": "My Downloads folder", "links": ["~/Downloads"]},
+    {"code": "news", "name": "Morning news",
+     "links": ["https://www.bbc.com/news", "https://apnews.com", "https://www.reuters.com"]},
 ]
 
 
@@ -71,11 +73,21 @@ def log(msg: str) -> None:
 class Shortcut:
     code: str      # what you type, e.g. "yt"
     name: str      # a friendly name, e.g. "YouTube"
-    link: str      # a web address, file or folder
-    uses: int = 0  # how often it was opened (ties go to the one you use most)
+    links: list[str]   # web addresses, files or folders; all open together
+    uses: int = 0      # how often it was opened (ties go to the one you use most)
 
     def kind(self) -> str:
-        return link_kind(self.link)
+        return "many" if len(self.links) > 1 else link_kind(self.links[0])
+
+    def describe(self) -> str:
+        if len(self.links) == 1:
+            return pretty_link(self.links[0])
+        return f"{len(self.links)} tabs: " + ", ".join(pretty_link(l) for l in self.links)
+
+
+def split_links(text: str) -> list[str]:
+    """One link per line (blank lines ignored)."""
+    return [line.strip().strip('"') for line in text.splitlines() if line.strip().strip('"')]
 
 
 def link_kind(link: str) -> str:
@@ -138,9 +150,15 @@ class Store:
         self.items = []
         for raw in data.get("shortcuts", []):
             try:
+                links = raw.get("links") or [raw["link"]]     # "link" = older files
+                if isinstance(links, str):
+                    links = split_links(links)
+                links = [str(l) for l in links if str(l).strip()]
+                if not links:
+                    continue
                 self.items.append(Shortcut(
                     code=clean_code(str(raw["code"])), name=str(raw.get("name") or raw["code"]),
-                    link=str(raw["link"]), uses=int(raw.get("uses", 0))))
+                    links=links, uses=int(raw.get("uses", 0))))
             except (KeyError, TypeError, ValueError):
                 continue
         self.settings = data.get("settings", {})
@@ -157,7 +175,7 @@ class Store:
         code = clean_code(code)
         return next((s for s in self.items if s.code == code), None)
 
-    def problem(self, code: str, name: str, link: str, editing: Shortcut | None = None) -> str:
+    def problem(self, code: str, name: str, links: str, editing: Shortcut | None = None) -> str:
         """A plain-language reason a new/changed shortcut can't be saved, or ''."""
         code = clean_code(code)
         if not code:
@@ -167,18 +185,20 @@ class Store:
         other = self.find(code)
         if other and other is not editing:
             return f'"{code}" is already used for {other.name}. Please pick another code.'
-        if not link.strip():
+        if not split_links(links):
             return "Please paste a web address, or pick a file or folder."
         return ""
 
-    def upsert(self, code: str, name: str, link: str, editing: Shortcut | None = None) -> Shortcut:
-        code, link = clean_code(code), clean_link(link)
+    def upsert(self, code: str, name: str, links: str, editing: Shortcut | None = None) -> Shortcut:
+        """links: the text from the Opens box, one link per line."""
+        code = clean_code(code)
+        cleaned = [clean_link(l) for l in split_links(links)]
         name = name.strip() or code
         if editing:
-            editing.code, editing.name, editing.link = code, name, link
+            editing.code, editing.name, editing.links = code, name, cleaned
             item = editing
         else:
-            item = Shortcut(code, name, link)
+            item = Shortcut(code, name, cleaned)
             self.items.append(item)
         self.save()
         return item
@@ -229,7 +249,7 @@ def search(query: str, store: Store) -> list[Result]:
                 if (r := max(difflib.SequenceMatcher(None, q, w).ratio()
                              for w in (s.code, s.name.lower()))) >= 0.5]
     hits.sort(key=lambda t: (t[0], t[1]), reverse=True)
-    out = [Result("shortcut", s.name, f"{s.code}   ·   {pretty_link(s.link)}", s)
+    out = [Result("shortcut", s.name, f"{s.code}   ·   {s.describe()}", s)
            for _, _, s in hits[:MAX_RESULTS]]
 
     for word, desc in COMMANDS.items():          # commands show only when typed
@@ -251,6 +271,28 @@ def pretty_link(link: str) -> str:
 
 
 # ---------------------------------------------------------------- opening things
+def open_links(links: list[str]) -> None:
+    """Open every link of a shortcut. Websites open as tabs in the default browser.
+    Missing files/folders are reported before anything opens."""
+    for link in links:
+        if link_kind(link) != "web" and not os.path.exists(expand(link)):
+            raise FileNotFoundError(f"Can't find:\n{expand(link)}\n\n"
+                                    "It may have been moved or renamed.")
+    open_link(links[0])
+    if len(links) > 1:
+        def rest() -> None:
+            # A short pause lets the browser open its window before more tabs arrive,
+            # so they all land in the same window.
+            time.sleep(1.0)
+            for link in links[1:]:
+                try:
+                    open_link(link)
+                except Exception as exc:
+                    log(f"Could not open {link}: {exc}")
+                time.sleep(0.3)
+        threading.Thread(target=rest, daemon=True).start()
+
+
 def open_link(link: str) -> None:
     kind = link_kind(link)
     if kind == "web":
@@ -411,7 +453,8 @@ ADD, CHANGE OR DELETE SHORTCUTS
 • Quick add: type a new code in the box (for example  news ) and pick
   "Add a new shortcut".
 
-A shortcut can open a website, a file or a folder.
+A shortcut can open a website, a file or a folder. It can also open several
+at once: in the Add/Change window, put each link on its own line. Try  news .
 
 TURNING IT OFF
 
@@ -424,7 +467,7 @@ class App:
     # colors: white cards, soft grey input, blue accent
     BG, CARD, INPUT, BORDER = "#FFFFFF", "#FFFFFF", "#F1F3F6", "#D9DDE3"
     FG, DIM, ACCENT, SEL = "#1F2328", "#6B7280", "#2563EB", "#E8F0FE"
-    KIND_ICONS = {"web": "🌐", "folder": "📁", "file": "📄"}
+    KIND_ICONS = {"web": "🌐", "folder": "📁", "file": "📄", "many": "🗂"}
 
     def __init__(self, store: Store | None = None) -> None:
         import tkinter as tk
@@ -574,10 +617,10 @@ class App:
         self.hide()
         if r.kind == "shortcut":
             try:
-                open_link(r.item.link)
+                open_links(r.item.links)
                 self.store.used(r.item)
             except Exception as exc:
-                log(f"Could not open {r.item.link}: {exc}")
+                log(f"Could not open {r.item.links}: {exc}")
                 self.alert(f"Couldn't open {r.item.name}.\n\n{exc}\n\n"
                            "Type  edit  to fix the link.", error=True)
         elif r.kind == "add":
@@ -652,7 +695,7 @@ class App:
         tree.delete(*tree.get_children())
         self._rows = {}
         for s in sorted(self.store.items, key=lambda s: s.code):
-            iid = tree.insert("", "end", values=(s.code, s.name, pretty_link(s.link)))
+            iid = tree.insert("", "end", values=(s.code, s.name, s.describe()))
             self._rows[iid] = s
             if s is select:
                 tree.selection_set(iid)
@@ -683,7 +726,7 @@ class App:
         item = self._selected()
         if item:
             try:
-                open_link(item.link)
+                open_links(item.links)
             except Exception as exc:
                 self.alert(f"Couldn't open it.\n\n{exc}", error=True, parent=self.manager)
 
@@ -710,7 +753,6 @@ class App:
 
         code_var = tk.StringVar(value=item.code if item else code)
         name_var = tk.StringVar(value=item.name if item else "")
-        link_var = tk.StringVar(value=item.link if item else "")
 
         def field(label: str, hint: str, var, row: int, width: int = 40):
             tk.Label(dlg, text=label, bg=self.BG, fg=self.FG, font=(self.font, 10, "bold")
@@ -724,8 +766,21 @@ class App:
         e_code = field("Code", "The short thing you'll type after Alt+Space, like  yt", code_var, 0, 16)
         e_code.grid(sticky="w")
         field("Name", "Any name that helps you remember it (optional)", name_var, 3)
-        e_link = field("Opens", "Paste a web address, or use the buttons to pick a file or folder",
-                       link_var, 6, 46)
+        tk.Label(dlg, text="Opens", bg=self.BG, fg=self.FG, font=(self.font, 10, "bold")
+                 ).grid(row=6, column=0, sticky="w", pady=(8, 0))
+        tk.Label(dlg, bg=self.BG, fg=self.DIM, font=(self.font, 8), justify="left", text=(
+            "Paste a web address, or use the buttons to pick a file or folder.\n"
+            "Want this code to open several tabs at once? Put each link on its own line.")
+                 ).grid(row=7, column=0, columnspan=3, sticky="w")
+        e_link = tk.Text(dlg, width=52, height=5, font=(self.font, 10), wrap="none",
+                         relief="solid", borderwidth=1, highlightthickness=0, undo=True)
+        e_link.grid(row=8, column=0, sticky="we")
+        if item:
+            e_link.insert("1.0", "\n".join(item.links))
+
+        def links_text() -> str:
+            return e_link.get("1.0", "end")
+
         pick = tk.Frame(dlg, bg=self.BG)
         pick.grid(row=9, column=0, sticky="w", pady=(6, 0))
 
@@ -733,12 +788,14 @@ class App:
             path = (filedialog.askdirectory(parent=dlg) if folder
                     else filedialog.askopenfilename(parent=dlg))
             if path:
-                link_var.set(os.path.normpath(path))
+                current = links_text().rstrip()
+                e_link.delete("1.0", "end")
+                e_link.insert("1.0", (current + "\n" if current else "") + os.path.normpath(path))
                 if not name_var.get().strip():
                     name_var.set(Path(path).name)
 
-        ttk.Button(pick, text="📄 Pick a file...", command=lambda: browse(False)).pack(side="left")
-        ttk.Button(pick, text="📁 Pick a folder...", command=lambda: browse(True)
+        ttk.Button(pick, text="📄 Add a file...", command=lambda: browse(False)).pack(side="left")
+        ttk.Button(pick, text="📁 Add a folder...", command=lambda: browse(True)
                    ).pack(side="left", padx=6)
 
         error = tk.Label(dlg, text="", bg=self.BG, fg="#B91C1C", font=(self.font, 9),
@@ -746,11 +803,11 @@ class App:
         error.grid(row=10, column=0, sticky="w", pady=(10, 0))
 
         def save() -> None:
-            msg = self.store.problem(code_var.get(), name_var.get(), link_var.get(), item)
+            msg = self.store.problem(code_var.get(), name_var.get(), links_text(), item)
             if msg:
                 error.config(text=msg)
                 return
-            saved = self.store.upsert(code_var.get(), name_var.get(), link_var.get(), item)
+            saved = self.store.upsert(code_var.get(), name_var.get(), links_text(), item)
             dlg.destroy()
             self._fill_tree(select=saved)
 
@@ -758,7 +815,8 @@ class App:
         bar.grid(row=11, column=0, sticky="e", pady=(12, 0))
         ttk.Button(bar, text="Cancel", command=dlg.destroy).pack(side="right")
         ttk.Button(bar, text="Save", command=save).pack(side="right", padx=6)
-        dlg.bind("<Return>", lambda e: save())
+        dlg.bind("<Return>", lambda e: None if e.widget is e_link else save())
+        e_link.bind("<Control-Return>", lambda e: (save(), "break")[1])
         dlg.bind("<Escape>", lambda e: dlg.destroy())
 
         dlg.update_idletasks()

@@ -20,8 +20,9 @@ def test_first_run_has_examples(tmp_path):
 
 def test_add_change_delete(tmp_path):
     st = make(tmp_path)
+    st.delete(st.find("news"))
     item = st.upsert(" News ", "BBC", "bbc.co.uk")
-    assert item.code == "news" and item.link == "https://bbc.co.uk"
+    assert item.code == "news" and item.links == ["https://bbc.co.uk"]
     st.upsert("bbc", "BBC News", "https://www.bbc.com/news", editing=item)
     again = make(tmp_path)                       # saved to disk
     assert again.find("news") is None and again.find("bbc").name == "BBC News"
@@ -70,3 +71,27 @@ def test_link_kinds(tmp_path):
     assert sc.link_kind(str(f)) == "file"
     assert sc.link_kind(r"C:\Users\me\notes.docx") == "file"
     assert sc.clean_link("mailto:a@b.com") == "mailto:a@b.com"
+
+
+def test_several_links(tmp_path):
+    st = make(tmp_path)
+    item = st.upsert("alldv", "Dev tabs", "github.com\n\n  stackoverflow.com \nhttps://claude.ai\n")
+    assert item.links == ["https://github.com", "https://stackoverflow.com", "https://claude.ai"]
+    assert item.kind() == "many" and item.describe().startswith("3 tabs: github.com")
+    assert make(tmp_path).find("alldv").links == item.links
+
+
+def test_old_single_link_files_still_load(tmp_path):
+    p = tmp_path / "shortcuts.json"
+    p.write_text(json.dumps({"shortcuts": [{"code": "yt", "name": "YouTube",
+                                            "link": "https://youtube.com"}]}))
+    assert sc.Store(p).find("yt").links == ["https://youtube.com"]
+
+
+def test_open_links_checks_missing_files_first(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(sc, "open_link", opened.append)
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        sc.open_links(["https://a.com", str(tmp_path / "gone.txt")])
+    assert opened == []

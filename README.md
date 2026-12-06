@@ -1,6 +1,6 @@
 # ⚡ Alt Space Shortcuts
 
-Open your favorite websites, files and folders by typing a short code you made up.
+Open your favorite websites, files and folders by typing a short code you made up. One code can even open several tabs at once.
 
 Press **Alt+Space** anywhere in Windows, type something like `yt`, press **Enter**, and YouTube opens. You pick the codes, and you can add, change or delete them any time from a simple window. No coding, no settings files.
 
@@ -46,6 +46,7 @@ It comes with a few examples so you can try it straight away:
 | `map` | Google Maps |
 | `wx` | Weather |
 | `dl` | Your Downloads folder |
+| `news` | BBC News, AP News and Reuters, as 3 tabs at once |
 
 Change or delete these however you like.
 
@@ -67,7 +68,7 @@ Any of these work:
 1. Click **＋ Add new**.
 2. **Code:** the short thing you'll type, like `news`. Keep it short and easy to remember.
 3. **Name:** anything that helps you recognise it, like `BBC News`. (Optional.)
-4. **Opens:** paste the web address (for example copy it from your browser's address bar). For a file or folder, click **Pick a file...** or **Pick a folder...** instead.
+4. **Opens:** paste the web address (for example copy it from your browser's address bar). For a file or folder, click **Add a file...** or **Add a folder...** instead.
 5. Click **Save**.
 
 ![Adding a shortcut](docs/images/add.png)
@@ -75,6 +76,19 @@ Any of these work:
 > **Even quicker:** press Alt+Space and type a code that doesn't exist yet, like `news`. Pick **Add a new shortcut "news"**, paste the link, and click Save.
 >
 > ![Quick add](docs/images/quick-add.png)
+
+### Open several tabs with one code
+
+Want `alldv` to open five websites at once? Put each link on its own line in the **Opens** box:
+
+1. Click **＋ Add new** (or double-click an existing shortcut to change it).
+2. Type the code, for example `alldv`.
+3. In **Opens**, paste the first web address, press **Enter** to start a new line, paste the next one, and so on. You can mix in files and folders with **Add a file...** / **Add a folder...**.
+4. Click **Save**.
+
+Now Alt+Space → `alldv` → Enter opens all of them as tabs in your browser. To remove one, delete its line; to add one, add a line.
+
+![One code opening several tabs](docs/images/add-several.png)
 
 ### Change one
 
@@ -109,10 +123,13 @@ The app probably isn't running. Open the Start menu and click **Alt Space Shortc
 Another program has Alt+Space. It's usually **PowerToys Run**. Open **PowerToys**, go to **PowerToys Run**, and turn it off or change its shortcut. Then quit this app and open it again from the Start menu. Until then, **Alt+Shift+Space** works.
 
 **A shortcut won't open.**
-Open the "Your shortcuts" window, click it, and click **Test it**. If it's a file or folder that was moved or renamed, click **✎ Change**, then **Pick a file...** or **Pick a folder...** to point it at the new spot.
+Open the "Your shortcuts" window, click it, and click **Test it**. If it's a file or folder that was moved or renamed, click **✎ Change**, delete the old line, and use **Add a file...** or **Add a folder...** to point it at the new spot.
 
 **"That code is already used".**
 Each code can only open one thing. Pick a different code, or change the old shortcut instead.
+
+**Only some of my tabs opened.**
+They open one after another over a second or two, so give it a moment. If your browser was closed, the first tab opens a new window and the rest join it.
 
 **Websites open in the wrong browser.**
 Shortcuts open in your default browser. Change it in Windows **Settings → Apps → Default apps**.
