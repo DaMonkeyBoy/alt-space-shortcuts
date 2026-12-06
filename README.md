@@ -90,6 +90,23 @@ Now Alt+Space → `alldv` → Enter opens all of them as tabs in your browser. T
 
 ![One code opening several tabs](docs/images/add-several.png)
 
+### Open SharePoint or OneDrive Excel files straight in Excel
+
+Normally a SharePoint link opens the file in the browser, and you have to click **⋯ → Open in app** every time. This setting skips that step. The file opens in the desktop Excel app (or Word or PowerPoint) directly from SharePoint, so nothing needs to be saved on your computer.
+
+1. In SharePoint, open the file's **⋯** menu, choose **Copy link**, and click **Copy**. (Copying the address from the browser's address bar also works.)
+2. Click **＋ Add new**, type a code like `budget`, and paste the link into **Opens**.
+3. Make sure **"Open Excel, Word and PowerPoint files in the desktop app"** is ticked. It ticks itself when you paste a SharePoint or OneDrive Office link. Untick it if you'd rather keep that shortcut in the browser.
+4. Click **Save**.
+
+The setting belongs to each shortcut, so `budget` can open in Excel while `budgetweb` opens the same file in the browser. Websites in the same shortcut still open in the browser as usual.
+
+![A SharePoint Excel link set to open in the desktop app](docs/images/add-sharepoint.png)
+
+> **If a file still opens in the browser:** some SharePoint "share" links can't be converted. Open the file in Excel once, click **File → Info → Copy path**, and paste that link into the shortcut instead. That kind of link always works.
+>
+> The first time, Windows or Excel may ask *"Do you want to open this file?"* Tick "always allow" if it's offered, and click **Open** or **Yes**.
+
 ### Change one
 
 Double-click it in the list (or click it once, then **✎ Change**). Change the code, name or link, then click **Save**.
@@ -130,6 +147,9 @@ Each code can only open one thing. Pick a different code, or change the old shor
 
 **Only some of my tabs opened.**
 They open one after another over a second or two, so give it a moment. If your browser was closed, the first tab opens a new window and the rest join it.
+
+**A SharePoint file opens in the browser instead of Excel.**
+Make sure the desktop-app box is ticked for that shortcut. If it still opens in the browser, get the link from Excel with **File → Info → Copy path**, as described above. Desktop Office (Microsoft 365) needs to be installed and signed in to the same work account.
 
 **Websites open in the wrong browser.**
 Shortcuts open in your default browser. Change it in Windows **Settings → Apps → Default apps**.

@@ -95,3 +95,46 @@ def test_open_links_checks_missing_files_first(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
         sc.open_links(["https://a.com", str(tmp_path / "gone.txt")])
     assert opened == []
+
+
+SP = "https://contoso.sharepoint.com"
+
+
+def test_office_detection():
+    assert sc.office_app(f"{SP}/sites/Fin/Shared%20Documents/Budget.xlsx") == "ms-excel"
+    assert sc.office_app(f"{SP}/:x:/s/Fin/EabcDEF?e=123") == "ms-excel"
+    assert sc.office_app(f"{SP}/:w:/r/sites/Fin/_layouts/15/Doc.aspx?sourcedoc=%7Bx%7D&file=Plan.docx") == "ms-word"
+    assert sc.office_app(f"{SP}/:p:/g/personal/me/Eabc") == "ms-powerpoint"
+    assert sc.office_app("https://www.youtube.com") is None
+    assert sc.office_app(r"C:\files\a.xlsx") is None          # local files already open in Excel
+    assert sc.is_cloud_office(f"{SP}/:x:/s/Fin/Eabc")
+    assert not sc.is_cloud_office("https://example.com/report.xlsx")
+
+
+def test_desktop_links():
+    direct = f"{SP}/sites/Fin/Shared%20Documents/Budget.xlsx"
+    assert sc.desktop_link(direct + "?web=1") == "ms-excel:ofe|u|" + direct
+    assert sc.desktop_link(f"{SP}/:x:/r/sites/Fin/Shared%20Documents/Budget.xlsx?d=w1&csf=1&web=1") \
+        == "ms-excel:ofe|u|" + direct
+    share = f"{SP}/:x:/s/Fin/EabcDEF?e=123"
+    assert sc.desktop_link(share) == "ms-excel:ofe|u|" + share
+    assert sc.desktop_link("https://www.youtube.com") == "https://www.youtube.com"
+
+
+def test_desktop_setting_saved_and_used(tmp_path, monkeypatch):
+    st = make(tmp_path)
+    item = st.upsert("budget", "Budget", f"{SP}/sites/Fin/Shared%20Documents/Budget.xlsx?web=1\nyoutube.com",
+                     desktop_app=True)
+    again = make(tmp_path).find("budget")
+    assert again.desktop_app and "desktop app" in again.describe()
+    opened = []
+    monkeypatch.setattr(sc, "open_link", opened.append)
+    monkeypatch.setattr(sc.threading, "Thread", lambda target, daemon: type("T", (), {"start": lambda self: target()})())
+    monkeypatch.setattr(sc.time, "sleep", lambda s: None)
+    sc.open_links(item.links, item.desktop_app)
+    assert opened == [f"ms-excel:ofe|u|{SP}/sites/Fin/Shared%20Documents/Budget.xlsx", "https://youtube.com"]
+
+
+def test_scheme_links_kept():
+    assert sc.clean_link("ms-excel:ofe|u|https://a.sharepoint.com/x.xlsx").startswith("ms-excel:")
+    assert sc.link_kind("ms-excel:ofe|u|https://a.sharepoint.com/x.xlsx") == "web"

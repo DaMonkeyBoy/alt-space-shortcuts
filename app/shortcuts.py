@@ -18,15 +18,17 @@ import difflib
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
 import webbrowser
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 
 APP_NAME = "Alt Space Shortcuts"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 IS_WINDOWS = sys.platform == "win32"
 MAX_RESULTS = 7
 
@@ -75,14 +77,19 @@ class Shortcut:
     name: str      # a friendly name, e.g. "YouTube"
     links: list[str]   # web addresses, files or folders; all open together
     uses: int = 0      # how often it was opened (ties go to the one you use most)
+    desktop_app: bool = False   # open online Excel/Word/PowerPoint files in the desktop app
 
     def kind(self) -> str:
         return "many" if len(self.links) > 1 else link_kind(self.links[0])
 
     def describe(self) -> str:
         if len(self.links) == 1:
-            return pretty_link(self.links[0])
-        return f"{len(self.links)} tabs: " + ", ".join(pretty_link(l) for l in self.links)
+            text = pretty_link(self.links[0])
+        else:
+            text = f"{len(self.links)} tabs: " + ", ".join(pretty_link(l) for l in self.links)
+        if self.desktop_app and any(office_app(l) for l in self.links):
+            text = "[opens in desktop app]  " + text
+        return text
 
 
 def split_links(text: str) -> list[str]:
@@ -93,7 +100,7 @@ def split_links(text: str) -> list[str]:
 def link_kind(link: str) -> str:
     """'web', 'folder' or 'file', guessed from what the link looks like."""
     low = link.strip().lower()
-    if low.startswith(("http://", "https://", "www.", "mailto:")):
+    if low.startswith("www.") or (_has_scheme(low)):
         return "web"
     path = expand(link)
     if os.path.isdir(path):
@@ -109,12 +116,65 @@ def expand(path: str) -> str:
     return os.path.expandvars(os.path.expanduser(path.strip().strip('"')))
 
 
+def _has_scheme(link: str) -> bool:
+    """True for "https:...", "mailto:...", "ms-excel:..." but not "C:\\folder"."""
+    return bool(re.match(r"^[a-z][a-z0-9+.-]+:", link, re.I))
+
+
 def clean_link(link: str) -> str:
     """Make a typed link usable: add https:// to bare web addresses."""
     link = link.strip().strip('"')
-    if link_kind(link) == "web" and "://" not in link and not link.lower().startswith("mailto:"):
+    if link_kind(link) == "web" and not _has_scheme(link):
         link = "https://" + link
     return link
+
+
+# ---------------------------------------------------------------- Office files online
+OFFICE_TYPES = {
+    "ms-excel": (".xlsx", ".xlsm", ".xlsb", ".xls", ".csv"),
+    "ms-word": (".docx", ".docm", ".doc"),
+    "ms-powerpoint": (".pptx", ".pptm", ".ppt"),
+}
+SHARE_MARKS = {":x:": "ms-excel", ":w:": "ms-word", ":p:": "ms-powerpoint"}
+
+
+def office_app(link: str) -> str | None:
+    """'ms-excel', 'ms-word' or 'ms-powerpoint' if this web link is an Office file."""
+    if not link.lower().startswith(("http://", "https://")):
+        return None
+    parts = urlsplit(link)
+    path = unquote(parts.path).lower()
+    named = parse_qs(parts.query).get("file", [""])[0].lower()
+    for app, exts in OFFICE_TYPES.items():
+        if path.endswith(exts) or named.endswith(exts):
+            return app
+    for mark, app in SHARE_MARKS.items():      # sharing links: /:x:/... = Excel
+        if path.startswith(f"/{mark}/"):
+            return app
+    return None
+
+
+def is_cloud_office(link: str) -> bool:
+    """A SharePoint or OneDrive Excel/Word/PowerPoint file."""
+    host = urlsplit(link).netloc.lower() if office_app(link) else ""
+    return host.endswith(("sharepoint.com", "onedrive.live.com", "officeapps.live.com"))
+
+
+def desktop_link(link: str) -> str:
+    """The same file as a link that opens it in desktop Excel/Word/PowerPoint
+    (straight from SharePoint/OneDrive; nothing has to be on the computer)."""
+    app = office_app(link)
+    if not app:
+        return link
+    parts = urlsplit(link)
+    path = parts.path
+    m = re.match(r"^/:[a-z]:/r(/.+)$", path, re.I)       # /:x:/r/sites/...file.xlsx
+    if m and "/_layouts/" not in m.group(1).lower():
+        path = m.group(1)
+    if unquote(path).lower().endswith(OFFICE_TYPES[app]):
+        # a real file address: drop "?web=1" and friends, which force the browser
+        link = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+    return f"{app}:ofe|u|{link}"
 
 
 def clean_code(code: str) -> str:
@@ -158,7 +218,8 @@ class Store:
                     continue
                 self.items.append(Shortcut(
                     code=clean_code(str(raw["code"])), name=str(raw.get("name") or raw["code"]),
-                    links=links, uses=int(raw.get("uses", 0))))
+                    links=links, uses=int(raw.get("uses", 0)),
+                    desktop_app=bool(raw.get("desktop_app", False))))
             except (KeyError, TypeError, ValueError):
                 continue
         self.settings = data.get("settings", {})
@@ -189,16 +250,18 @@ class Store:
             return "Please paste a web address, or pick a file or folder."
         return ""
 
-    def upsert(self, code: str, name: str, links: str, editing: Shortcut | None = None) -> Shortcut:
+    def upsert(self, code: str, name: str, links: str, editing: Shortcut | None = None,
+               desktop_app: bool = False) -> Shortcut:
         """links: the text from the Opens box, one link per line."""
         code = clean_code(code)
         cleaned = [clean_link(l) for l in split_links(links)]
         name = name.strip() or code
         if editing:
             editing.code, editing.name, editing.links = code, name, cleaned
+            editing.desktop_app = desktop_app
             item = editing
         else:
-            item = Shortcut(code, name, cleaned)
+            item = Shortcut(code, name, cleaned, desktop_app=desktop_app)
             self.items.append(item)
         self.save()
         return item
@@ -271,13 +334,15 @@ def pretty_link(link: str) -> str:
 
 
 # ---------------------------------------------------------------- opening things
-def open_links(links: list[str]) -> None:
+def open_links(links: list[str], desktop_app: bool = False) -> None:
     """Open every link of a shortcut. Websites open as tabs in the default browser.
     Missing files/folders are reported before anything opens."""
     for link in links:
         if link_kind(link) != "web" and not os.path.exists(expand(link)):
             raise FileNotFoundError(f"Can't find:\n{expand(link)}\n\n"
                                     "It may have been moved or renamed.")
+    if desktop_app:
+        links = [desktop_link(l) for l in links]
     open_link(links[0])
     if len(links) > 1:
         def rest() -> None:
@@ -453,6 +518,9 @@ ADD, CHANGE OR DELETE SHORTCUTS
 • Quick add: type a new code in the box (for example  news ) and pick
   "Add a new shortcut".
 
+Excel, Word or PowerPoint files on SharePoint/OneDrive can open straight in the
+desktop app: tick "Open ... in the desktop app" in the Add/Change window.
+
 A shortcut can open a website, a file or a folder. It can also open several
 at once: in the Add/Change window, put each link on its own line. Try  news .
 
@@ -617,7 +685,7 @@ class App:
         self.hide()
         if r.kind == "shortcut":
             try:
-                open_links(r.item.links)
+                open_links(r.item.links, r.item.desktop_app)
                 self.store.used(r.item)
             except Exception as exc:
                 log(f"Could not open {r.item.links}: {exc}")
@@ -726,7 +794,7 @@ class App:
         item = self._selected()
         if item:
             try:
-                open_links(item.links)
+                open_links(item.links, item.desktop_app)
             except Exception as exc:
                 self.alert(f"Couldn't open it.\n\n{exc}", error=True, parent=self.manager)
 
@@ -798,21 +866,42 @@ class App:
         ttk.Button(pick, text="📁 Add a folder...", command=lambda: browse(True)
                    ).pack(side="left", padx=6)
 
+        # Excel/Word/PowerPoint files on SharePoint or OneDrive
+        desktop = tk.BooleanVar(value=item.desktop_app if item else False)
+        touched = {"box": bool(item and item.desktop_app)}
+        ttk.Checkbutton(dlg, variable=desktop, command=lambda: touched.update(box=True),
+                        text="Open Excel, Word and PowerPoint files in the desktop app "
+                             "(not the browser)").grid(row=10, column=0, sticky="w", pady=(12, 0))
+        note = tk.Label(dlg, bg=self.BG, fg=self.DIM, font=(self.font, 8), justify="left",
+                        wraplength=430, text=(
+                            "For files on SharePoint or OneDrive. If one still opens in the "
+                            "browser, open it in Excel once, click File → Info → Copy path, "
+                            "and paste that link here instead."))
+        note.grid(row=11, column=0, sticky="w")
+
+        def links_changed(_=None) -> None:
+            e_link.edit_modified(False)
+            if not touched["box"] and any(is_cloud_office(l) for l in split_links(links_text())):
+                desktop.set(True)          # looks like SharePoint Excel etc.: suggest it
+
+        e_link.bind("<<Modified>>", links_changed)
+
         error = tk.Label(dlg, text="", bg=self.BG, fg="#B91C1C", font=(self.font, 9),
                          wraplength=380, justify="left")
-        error.grid(row=10, column=0, sticky="w", pady=(10, 0))
+        error.grid(row=12, column=0, sticky="w", pady=(10, 0))
 
         def save() -> None:
             msg = self.store.problem(code_var.get(), name_var.get(), links_text(), item)
             if msg:
                 error.config(text=msg)
                 return
-            saved = self.store.upsert(code_var.get(), name_var.get(), links_text(), item)
+            saved = self.store.upsert(code_var.get(), name_var.get(), links_text(), item,
+                                      desktop_app=desktop.get())
             dlg.destroy()
             self._fill_tree(select=saved)
 
         bar = tk.Frame(dlg, bg=self.BG)
-        bar.grid(row=11, column=0, sticky="e", pady=(12, 0))
+        bar.grid(row=13, column=0, sticky="e", pady=(12, 0))
         ttk.Button(bar, text="Cancel", command=dlg.destroy).pack(side="right")
         ttk.Button(bar, text="Save", command=save).pack(side="right", padx=6)
         dlg.bind("<Return>", lambda e: None if e.widget is e_link else save())
