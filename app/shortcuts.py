@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 
 APP_NAME = "Alt Space Shortcuts"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 IS_WINDOWS = sys.platform == "win32"
 MAX_RESULTS = 7
 
@@ -149,15 +149,24 @@ def office_app(link: str) -> str | None:
         if path.endswith(exts) or named.endswith(exts):
             return app
     for mark, app in SHARE_MARKS.items():      # sharing links: /:x:/... = Excel
-        if path.startswith(f"/{mark}/"):
+        if f"/{mark}/" in path:
             return app
+    if _is_cloud_host(parts.netloc) and ("doc.aspx" in path or "doc2.aspx" in path
+                                         or "/_layouts/" in path):
+        return "ms-excel"       # an Office file whose type the link doesn't say: most are Excel
     return None
+
+
+def _is_cloud_host(host: str) -> bool:
+    host = host.lower().split(":")[0]
+    return (host.endswith(("sharepoint.com", "sharepoint.us", "sharepoint-df.com",
+                           "onedrive.live.com", "officeapps.live.com", "1drv.ms"))
+            or ".sharepoint." in host)
 
 
 def is_cloud_office(link: str) -> bool:
     """A SharePoint or OneDrive Excel/Word/PowerPoint file."""
-    host = urlsplit(link).netloc.lower() if office_app(link) else ""
-    return host.endswith(("sharepoint.com", "onedrive.live.com", "officeapps.live.com"))
+    return bool(office_app(link)) and _is_cloud_host(urlsplit(link).netloc)
 
 
 def desktop_link(link: str) -> str:

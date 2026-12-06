@@ -138,3 +138,15 @@ def test_desktop_setting_saved_and_used(tmp_path, monkeypatch):
 def test_scheme_links_kept():
     assert sc.clean_link("ms-excel:ofe|u|https://a.sharepoint.com/x.xlsx").startswith("ms-excel:")
     assert sc.link_kind("ms-excel:ofe|u|https://a.sharepoint.com/x.xlsx") == "web"
+
+
+def test_generous_sharepoint_detection():
+    for link in [
+        "https://acme.sharepoint.com/:x:/r/sites/Ops/_layouts/15/Doc.aspx?sourcedoc=%7BAB%7D&action=edit",
+        "https://acme-my.sharepoint.com/:x:/g/personal/kim_acme_com/EaBc?e=xy",
+        "https://acme.sharepoint.com/sites/Ops/_layouts/15/Doc.aspx?sourcedoc={AB}&file=Q4.xlsx&action=default",
+        "https://acme.sharepoint.com/sites/Ops/_layouts/15/Doc.aspx?sourcedoc={AB}",
+        "https://acme.sharepoint.com/sites/Ops/Shared%20Documents/Q4.xlsx",
+    ]:
+        assert sc.is_cloud_office(link), link
+        assert sc.desktop_link(link).startswith("ms-excel:ofe|u|https://")
