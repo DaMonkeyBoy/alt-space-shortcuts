@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 
 APP_NAME = "Alt Space Shortcuts"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 IS_WINDOWS = sys.platform == "win32"
 MAX_RESULTS = 7
 
@@ -705,7 +705,7 @@ class App:
             self.manager.focus_force()
             return
         self.manager = win = tk.Toplevel(self.root)
-        win.title(f"{APP_NAME} – Manage shortcuts")
+        win.title(f"{APP_NAME} {VERSION} – Manage shortcuts")
         win.configure(bg=self.BG, padx=16, pady=14)
         win.minsize(620, 420)
 
@@ -923,7 +923,7 @@ class App:
     def show_help(self) -> None:
         tk, ttk = self.tk, self.ttk
         win = tk.Toplevel(self.root)
-        win.title(f"{APP_NAME} – Help")
+        win.title(f"{APP_NAME} {VERSION} – Help")
         win.configure(bg=self.BG, padx=20, pady=16)
         win.attributes("-topmost", True)
         text = HELP_TEXT.replace("Alt+Space", self.hotkey)
@@ -1039,17 +1039,25 @@ def install_self() -> bool:
     here, target = Path(sys.executable).resolve(), install_dir() / "Alt Space Shortcuts.exe"
     if here == target.resolve():
         return False
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(here, target)
-    except OSError as exc:
-        log(f"Install copy failed: {exc}")
-        if target.exists():          # usually: the installed copy is running right now
-            message_box("Alt Space Shortcuts is already installed and running.\n\n"
-                        "To update it: press Alt+Space, type  quit  and press Enter, "
-                        "then open this download again.")
-            return True
-        return False                 # can't install; just run from here
+    target.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(6):
+        try:
+            shutil.copy2(here, target)
+            break
+        except OSError as exc:
+            if not target.exists():
+                log(f"Install copy failed: {exc}")
+                return False         # can't install; just run from here
+            # An older copy is running and locks the file: close it, then update it.
+            # Your shortcuts are saved separately, so nothing is lost.
+            log(f"Updating: closing the running copy ({exc})")
+            subprocess.run(["taskkill", "/f", "/im", target.name, "/fi", f"PID ne {os.getpid()}"],
+                           creationflags=0x08000000, capture_output=True)
+            time.sleep(1.0)
+    else:
+        message_box("Couldn't update Alt Space Shortcuts because the old version is still "
+                    "running.\n\nRestart your computer, then open this download again.")
+        return True
     menu = Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs"
     lnk = str(menu / f"{APP_NAME}.lnk").replace("'", "''")
     exe = str(target).replace("'", "''")

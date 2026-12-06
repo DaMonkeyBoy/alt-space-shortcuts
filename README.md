@@ -158,10 +158,9 @@ Shortcuts open in your default browser. Change it in Windows **Settings → Apps
 
 ## Update to a new version
 
-1. Press Alt+Space, type `quit`, press Enter.
-2. Download and open the new version using the same link as above.
+Download and open the new version using the same link as above. It closes the old version and replaces it by itself, and your shortcuts are kept.
 
-Your shortcuts are kept.
+To check which version you have, open the "Your shortcuts" window: the version number is in its title bar.
 
 ## Uninstall
 
