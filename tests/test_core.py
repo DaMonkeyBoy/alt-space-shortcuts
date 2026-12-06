@@ -1,0 +1,72 @@
+"""Checks for the parts that don't need Windows. Run:  python -m pytest tests"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import shortcuts as sc  # noqa: E402
+
+
+def make(tmp_path):
+    return sc.Store(tmp_path / "shortcuts.json")
+
+
+def test_first_run_has_examples(tmp_path):
+    st = make(tmp_path)
+    assert st.find("yt").name == "YouTube"
+    assert st.settings["first_run"] is True
+    assert (tmp_path / "shortcuts.json").exists()
+
+
+def test_add_change_delete(tmp_path):
+    st = make(tmp_path)
+    item = st.upsert(" News ", "BBC", "bbc.co.uk")
+    assert item.code == "news" and item.link == "https://bbc.co.uk"
+    st.upsert("bbc", "BBC News", "https://www.bbc.com/news", editing=item)
+    again = make(tmp_path)                       # saved to disk
+    assert again.find("news") is None and again.find("bbc").name == "BBC News"
+    again.delete(again.find("bbc"))
+    assert make(tmp_path).find("bbc") is None
+
+
+def test_problems(tmp_path):
+    st = make(tmp_path)
+    assert "already used" in st.problem("yt", "", "x.com")
+    assert st.problem("yt", "", "x.com", editing=st.find("yt")) == ""
+    assert "built-in" in st.problem("edit", "", "x.com")
+    assert "type a shortcut" in st.problem("  ", "", "x.com")
+    assert "paste" in st.problem("new", "", " ")
+
+
+def test_search_order(tmp_path):
+    st = make(tmp_path)
+    st.upsert("ytm", "YouTube Music", "music.youtube.com")
+    res = sc.search("yt", st)
+    assert res[0].item.code == "yt"              # exact code wins
+    assert res[1].item.code == "ytm"
+    assert sc.search("youtube", st)[0].item.name.startswith("YouTube")
+    assert sc.search("gogle", st)[0].item.code == "g"   # typo still finds something
+
+
+def test_search_offers_add_and_commands(tmp_path):
+    st = make(tmp_path)
+    assert sc.search("zzq", st)[-1].kind == "add"
+    assert sc.search("edit", st)[0].kind == "command"
+    assert all(r.kind != "add" for r in sc.search("yt", st))
+
+
+def test_broken_file_is_kept(tmp_path):
+    p = tmp_path / "shortcuts.json"
+    p.write_text("{not json")
+    st = sc.Store(p)
+    assert st.items == [] and list(tmp_path.glob("*.broken-*.json"))
+
+
+def test_link_kinds(tmp_path):
+    assert sc.link_kind("https://a.com") == "web"
+    assert sc.link_kind("youtube.com") == "web"
+    assert sc.link_kind(str(tmp_path)) == "folder"
+    f = tmp_path / "a.txt"; f.write_text("x")
+    assert sc.link_kind(str(f)) == "file"
+    assert sc.link_kind(r"C:\Users\me\notes.docx") == "file"
+    assert sc.clean_link("mailto:a@b.com") == "mailto:a@b.com"

@@ -1,0 +1,148 @@
+# ⚡ Alt Space Shortcuts
+
+Open your favorite websites, files and folders by typing a short code you made up.
+
+Press **Alt+Space** anywhere in Windows, type something like `yt`, press **Enter**, and YouTube opens. You pick the codes, and you can add, change or delete them any time from a simple window. No coding, no settings files.
+
+![The search box](docs/images/search.png)
+
+**Works on:** Windows 10 and 11. Nothing else to install.
+
+---
+
+## Install (about 1 minute)
+
+**1. Download it.** Click here: **[Download AltSpaceShortcuts.exe](https://github.com/DaMonkeyBoy/alt-space-shortcuts/releases/latest/download/AltSpaceShortcuts.exe)**
+
+**2. Open the file** you just downloaded (it's usually in your Downloads folder, or at the bottom or top-right of your browser).
+
+**3. If a blue "Windows protected your PC" box appears**, click **More info**, then **Run anyway**. This shows up for small free apps that aren't from a big company. It's a one-time thing.
+
+**4. A "You're all set!" window appears.** Leave **"Start automatically when I turn on my computer"** ticked and click **Got it**.
+
+![The welcome window](docs/images/welcome.png)
+
+That's it. The app copies itself to a safe spot on your computer and adds itself to the Start menu, so you can delete the download afterwards.
+
+---
+
+## Use it
+
+1. Press **Alt+Space** (hold **Alt**, tap the **Space bar**).
+2. Type a code, for example `yt`.
+3. Press **Enter**.
+
+- Not sure of the code? Type part of the name, like `you`. The best match is always at the top.
+- Use the **Up/Down arrows** to pick a different match.
+- Press **Esc** to close the box without opening anything.
+
+It comes with a few examples so you can try it straight away:
+
+| Type | Opens |
+|---|---|
+| `g` | Google |
+| `yt` | YouTube |
+| `gm` | Gmail |
+| `map` | Google Maps |
+| `wx` | Weather |
+| `dl` | Your Downloads folder |
+
+Change or delete these however you like.
+
+---
+
+## Add, change or delete shortcuts
+
+### Open the "Your shortcuts" window
+
+Any of these work:
+- Press **Alt+Space**, type `edit`, press **Enter**.
+- Press **Alt+Space** and click **✎ Manage** in the top-right corner.
+- Right-click the **⚡ icon** next to the clock (it may be hidden under the **^** arrow) and choose **Manage shortcuts**.
+
+![The Your shortcuts window](docs/images/manage.png)
+
+### Add a new one
+
+1. Click **＋ Add new**.
+2. **Code:** the short thing you'll type, like `news`. Keep it short and easy to remember.
+3. **Name:** anything that helps you recognise it, like `BBC News`. (Optional.)
+4. **Opens:** paste the web address (for example copy it from your browser's address bar). For a file or folder, click **Pick a file...** or **Pick a folder...** instead.
+5. Click **Save**.
+
+![Adding a shortcut](docs/images/add.png)
+
+> **Even quicker:** press Alt+Space and type a code that doesn't exist yet, like `news`. Pick **Add a new shortcut "news"**, paste the link, and click Save.
+>
+> ![Quick add](docs/images/quick-add.png)
+
+### Change one
+
+Double-click it in the list (or click it once, then **✎ Change**). Change the code, name or link, then click **Save**.
+
+### Delete one
+
+Click it once, then click **🗑 Delete** and confirm.
+
+### Check one works
+
+Click it once, then click **Test it**.
+
+Every change is saved straight away. There's nothing to restart.
+
+---
+
+## Turn it on or off
+
+- **Start with Windows:** tick or untick **Start with Windows** in the "Your shortcuts" window, or in the ⚡ icon's right-click menu.
+- **Turn it off for now:** press Alt+Space, type `quit`, press Enter. (Or right-click the ⚡ icon and choose **Quit**.)
+- **Turn it back on:** open the Start menu and click **Alt Space Shortcuts**.
+
+---
+
+## Something not working?
+
+**Nothing happens when I press Alt+Space.**
+The app probably isn't running. Open the Start menu and click **Alt Space Shortcuts**.
+
+**It says Alt+Space is already being used / it uses Alt+Shift+Space instead.**
+Another program has Alt+Space. It's usually **PowerToys Run**. Open **PowerToys**, go to **PowerToys Run**, and turn it off or change its shortcut. Then quit this app and open it again from the Start menu. Until then, **Alt+Shift+Space** works.
+
+**A shortcut won't open.**
+Open the "Your shortcuts" window, click it, and click **Test it**. If it's a file or folder that was moved or renamed, click **✎ Change**, then **Pick a file...** or **Pick a folder...** to point it at the new spot.
+
+**"That code is already used".**
+Each code can only open one thing. Pick a different code, or change the old shortcut instead.
+
+**Websites open in the wrong browser.**
+Shortcuts open in your default browser. Change it in Windows **Settings → Apps → Default apps**.
+
+---
+
+## Update to a new version
+
+1. Press Alt+Space, type `quit`, press Enter.
+2. Download and open the new version using the same link as above.
+
+Your shortcuts are kept.
+
+## Uninstall
+
+1. Untick **Start with Windows** in the "Your shortcuts" window.
+2. Press Alt+Space, type `quit`, press Enter.
+3. Press **Win+R**, paste `%LOCALAPPDATA%\Programs`, press Enter, and delete the **Alt Space Shortcuts** folder.
+4. Optional, to also delete your saved shortcuts: press **Win+R**, paste `%APPDATA%`, press Enter, and delete the **Alt Space Shortcuts** folder.
+5. To remove it from the Start menu: right-click **Alt Space Shortcuts** there, choose **Open file location**, and delete the shortcut.
+
+---
+
+## For the curious
+
+- Your shortcuts are saved in `%APPDATA%\Alt Space Shortcuts\shortcuts.json`. You never need to open this file, but it's handy to copy to a new computer.
+- The whole app is one Python file: [`app/shortcuts.py`](app/shortcuts.py). It uses Python's built-in window toolkit, plus `pystray` for the tray icon.
+- **Run from source** (needs Python 3.11 or newer): `pip install -r requirements.txt`, then `pythonw app/shortcuts.py`.
+- **Build the .exe yourself:** `pip install pyinstaller -r requirements.txt`, then run the `pyinstaller` command in [`.github/workflows/build.yml`](.github/workflows/build.yml).
+- **Make a new release:** push a tag like `v1.0.1`. GitHub builds the .exe on a Windows machine and attaches it to the release automatically.
+- Screenshots in this README are approximate; the real windows use Windows' own look.
+
+MIT licensed. Free to use, share and change.
